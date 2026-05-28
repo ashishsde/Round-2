@@ -1,0 +1,67 @@
+WITH session_data AS (
+    SELECT
+        *,
+        
+        SUM(
+            CASE
+                WHEN is_clock_in = 1 THEN 1
+                ELSE 0
+            END
+        ) OVER (
+            PARTITION BY resource_id, date
+            ORDER BY start_time
+        ) AS session_id
+
+    FROM test_de
+),
+
+sessions AS (
+    SELECT
+        date,
+        resource_id,
+        session_id,
+
+        MIN(
+            CASE
+                WHEN is_clock_in = 1
+                THEN start_time
+            END
+        ) AS clock_in_time,
+
+        MAX(
+            CASE
+                WHEN is_clock_out = 1
+                THEN end_time
+            END
+        ) AS clock_out_time
+
+    FROM session_data
+    GROUP BY
+        date,
+        resource_id,
+        session_id
+)
+
+SELECT
+    date,
+    resource_id,
+    clock_in_time,
+    clock_out_time,
+
+    ROUND(
+        (
+            strftime('%s', clock_out_time) -
+            strftime('%s', clock_in_time)
+        ) / 3600.0,
+        2
+    ) AS total_hours
+
+FROM sessions
+
+WHERE clock_in_time IS NOT NULL
+  AND clock_out_time IS NOT NULL
+
+ORDER BY
+    date,
+    resource_id,
+    clock_in_time;
